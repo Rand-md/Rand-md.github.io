@@ -13,9 +13,10 @@ const STAR_COUNT = 280;
 
 /**
  * Full-screen warp-speed starfield canvas.
- * - Stars continuously drift radially from screen center toward the edges.
- * - Wheel and touchmove deltas inject directional impulse (down = forward warp,
- *   up = backward warp even when scrollY === 0), smoothly damping back to base speed.
+ * - Always drifts continuously at STAR_BASE_SPEED (ignoring OS battery-saver reduced-motion)
+ *   so Android and iOS devices display smooth star motion.
+ * - Responds to wheel, touchmove (including backward warp at scrollY === 0), and per-frame
+ *   window.scrollY momentum deltas, smoothly damping back to base cruise speed via lerp.
  */
 export function WarpStarfield() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -31,12 +32,6 @@ export function WarpStarfield() {
       return;
     }
 
-    const reducedMotionQuery =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
-    let prefersReducedMotion = reducedMotionQuery ? reducedMotionQuery.matches : false;
-
     const getViewportSize = () => ({
       width: Math.max(1, Math.floor(window.innerWidth || document.documentElement.clientWidth || 1)),
       height: Math.max(
@@ -48,8 +43,10 @@ export function WarpStarfield() {
     let { width, height } = getViewportSize();
     let dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
 
-    let speed = prefersReducedMotion ? 0 : STAR_BASE_SPEED;
+    let speed = STAR_BASE_SPEED;
     let lastTouchY: number | null = null;
+    let lastScrollY = window.scrollY || window.pageYOffset || 0;
+    let lastDirectImpulseTime = 0;
     let rafId = 0;
     let lastFrameTime = performance.now();
     let isDisposed = false;
@@ -85,8 +82,10 @@ export function WarpStarfield() {
     };
 
     const handleWheel = (event: WheelEvent) => {
-      if (prefersReducedMotion) return;
-      speed = applyStarImpulse(speed, event.deltaY, 0.042);
+      if (Math.abs(event.deltaY) > 0) {
+        lastDirectImpulseTime = performance.now();
+        speed = applyStarImpulse(speed, event.deltaY, 0.042);
+      }
     };
 
     const handleTouchStart = (event: TouchEvent) => {
@@ -96,23 +95,21 @@ export function WarpStarfield() {
     };
 
     const handleTouchMove = (event: TouchEvent) => {
-      if (prefersReducedMotion || event.touches.length === 0) return;
+      if (event.touches.length === 0) return;
       const currentY = event.touches[0].clientY;
       if (lastTouchY !== null) {
         // Swiping finger upward corresponds to positive downward scroll impulse
         const deltaY = (lastTouchY - currentY) * 2.2;
-        speed = applyStarImpulse(speed, deltaY, 0.042);
+        if (Math.abs(deltaY) > 0.1) {
+          lastDirectImpulseTime = performance.now();
+          speed = applyStarImpulse(speed, deltaY, 0.042);
+        }
       }
       lastTouchY = currentY;
     };
 
     const handleTouchEnd = () => {
       lastTouchY = null;
-    };
-
-    const handleReducedMotionChange = (event: MediaQueryListEvent) => {
-      prefersReducedMotion = event.matches;
-      speed = prefersReducedMotion ? 0 : STAR_BASE_SPEED;
     };
 
     const renderFrame = (now: number) => {
@@ -122,6 +119,17 @@ export function WarpStarfield() {
         const dtSec = Math.min(Math.max((now - lastFrameTime) / 1000, 0), 0.05);
         lastFrameTime = now;
 
+        // Track scrollY delta for Android momentum/flick scrolling after touch release
+        const currentScrollY = window.scrollY || window.pageYOffset || 0;
+        const scrollDeltaY = currentScrollY - lastScrollY;
+        lastScrollY = currentScrollY;
+
+        if (Math.abs(scrollDeltaY) > 0.25 && now - lastDirectImpulseTime > 60) {
+          speed = applyStarImpulse(speed, scrollDeltaY, 0.04);
+        }
+
+        speed = dampStarSpeed(speed, STAR_BASE_SPEED, dtSec, 4.0);
+
         ctx.clearRect(0, 0, width, height);
 
         const centerX = width / 2;
@@ -129,25 +137,18 @@ export function WarpStarfield() {
         const spreadX = Math.max(width, 900) * 0.85;
         const spreadY = Math.max(height, 700) * 0.85;
         const fov = Math.max(260, Math.min(width, height) * 0.45);
-
-        if (!prefersReducedMotion) {
-          speed = dampStarSpeed(speed, STAR_BASE_SPEED, dtSec, 4.0);
-        }
-
-        const showStreaks = Math.abs(speed) > 0.75 && !prefersReducedMotion;
+        const showStreaks = Math.abs(speed) > 0.75;
 
         for (let i = 0; i < stars.length; i++) {
-          if (!prefersReducedMotion) {
-            stars[i] = stepStar(
-              stars[i],
-              speed,
-              dtSec,
-              spreadX,
-              spreadY,
-              Math.random(),
-              Math.random(),
-            );
-          }
+          stars[i] = stepStar(
+            stars[i],
+            speed,
+            dtSec,
+            spreadX,
+            spreadY,
+            Math.random(),
+            Math.random(),
+          );
 
           const projected = projectStar(stars[i], centerX, centerY, fov);
           if (
@@ -195,14 +196,7 @@ export function WarpStarfield() {
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
     window.addEventListener('touchmove', handleTouchMove, { passive: true });
     window.addEventListener('touchend', handleTouchEnd, { passive: true });
-
-    if (reducedMotionQuery) {
-      if (typeof reducedMotionQuery.addEventListener === 'function') {
-        reducedMotionQuery.addEventListener('change', handleReducedMotionChange);
-      } else if (typeof reducedMotionQuery.addListener === 'function') {
-        reducedMotionQuery.addListener(handleReducedMotionChange);
-      }
-    }
+    window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
 
     return () => {
       isDisposed = true;
@@ -213,14 +207,7 @@ export function WarpStarfield() {
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);
-
-      if (reducedMotionQuery) {
-        if (typeof reducedMotionQuery.removeEventListener === 'function') {
-          reducedMotionQuery.removeEventListener('change', handleReducedMotionChange);
-        } else if (typeof reducedMotionQuery.removeListener === 'function') {
-          reducedMotionQuery.removeListener(handleReducedMotionChange);
-        }
-      }
+      window.removeEventListener('touchcancel', handleTouchEnd);
     };
   }, []);
 
