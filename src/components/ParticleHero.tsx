@@ -57,20 +57,24 @@ export function ParticleHero() {
     let isMounted = true;
 
     const syncStageSize = () => {
-      const measuredW =
-        stage.clientWidth || window.innerWidth || document.documentElement.clientWidth || 1;
-      const measuredH =
-        stage.clientHeight || window.innerHeight || document.documentElement.clientHeight || 1;
+      try {
+        const measuredW =
+          stage.clientWidth || window.innerWidth || document.documentElement.clientWidth || 1;
+        const measuredH =
+          stage.clientHeight || window.innerHeight || document.documentElement.clientHeight || 1;
 
-      width = Math.max(1, Math.floor(measuredW));
-      height = Math.max(1, Math.floor(measuredH));
-      dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+        width = Math.max(1, Math.floor(measuredW));
+        height = Math.max(1, Math.floor(measuredH));
+        dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
 
-      canvas.width = Math.max(1, Math.floor(width * dpr));
-      canvas.height = Math.max(1, Math.floor(height * dpr));
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      } catch {
+        // Keep DOM hero visible if canvas sizing throws
+      }
     };
 
     const sampleWithFont = (

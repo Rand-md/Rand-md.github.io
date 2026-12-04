@@ -66,17 +66,21 @@ export function WarpStarfield() {
     };
 
     const resizeCanvas = () => {
-      const next = getViewportSize();
-      width = next.width;
-      height = next.height;
-      dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
-      canvas.width = Math.max(1, Math.floor(width * dpr));
-      canvas.height = Math.max(1, Math.floor(height * dpr));
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (stars.length === 0) {
-        seedStars();
+      try {
+        const next = getViewportSize();
+        width = next.width;
+        height = next.height;
+        dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (stars.length === 0) {
+          seedStars();
+        }
+      } catch {
+        // Ignore canvas resize errors on constrained browsers
       }
     };
 
