@@ -13,15 +13,34 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
     background-color: #050507;
     color: #f4f4f5;
-    overflow-x: hidden;
+    overflow-x: clip;
+    touch-action: pan-y;
   }
+}
+
+/* Mobile-safe dynamic viewport sizing with 100vh fallback */
+.min-h-dvh-safe {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.hero-stage-height {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.hero-runway-height {
+  height: 150vh;
+  height: 150dvh;
 }
 
 /* Liquid Glass surface utility: capped 24px blur + GPU compositing to prevent flashes */
