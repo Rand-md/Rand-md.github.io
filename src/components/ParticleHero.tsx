@@ -9,15 +9,17 @@ import {
   computeParticleFrame,
   computeScrollProgress,
   createParticle,
+  generateFallbackBurstParticles,
 } from '../utils/particlePhysics';
 import { dampVelocityImpulse } from '../utils/starfieldPhysics';
 
 /**
  * Hero Section with scroll-scrubbed particle explosion.
- * - Dispersion progress is strictly tied to absolute window.scrollY (starting past 50px)
- *   so the text reliably reassembles when scrolling back up.
- * - Wheel / touchmove deltas supply a secondary velocity impulse (micro-shake,
- *   subtle radial speed boost, and motion streak) while actively scrolling.
+ * - Always renders the signature particle explosion (ignoring OS battery-saver reduced-motion)
+ *   so mobile devices consistently show the effect.
+ * - Samples text strictly at 1x logical CSS resolution for safe mobile getImageData usage,
+ *   optimizes step size on narrow viewports (<768px), and falls back to system font sampling
+ *   or geometric burst particles if pixel readback returns empty.
  */
 export function ParticleHero() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -42,18 +44,11 @@ export function ParticleHero() {
       return;
     }
 
-    const reducedMotionQuery =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
-    let prefersReducedMotion = reducedMotionQuery ? reducedMotionQuery.matches : false;
-
     let width = Math.max(1, Math.floor(stage.clientWidth || window.innerWidth || 1));
     let height = Math.max(1, Math.floor(stage.clientHeight || window.innerHeight || 1));
     let dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
 
     let particles: TextParticle[] = [];
-    let samplingFailed = false;
     let velocityImpulse = 0;
     let lastTouchY: number | null = null;
     let rafId = 0;
@@ -78,92 +73,160 @@ export function ParticleHero() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
+    const sampleWithFont = (
+      sampleW: number,
+      sampleH: number,
+      titleFont: string,
+      subtitleFont: string,
+      titleCenterX: number,
+      titleCenterY: number,
+      subtitleCenterX: number,
+      subtitleCenterY: number,
+    ): TextParticle[] => {
+      // Strictly 1x logical CSS resolution so mobile high-DPR never overflows getImageData memory
+      const offscreen = document.createElement('canvas');
+      offscreen.width = sampleW;
+      offscreen.height = sampleH;
+      const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
+      if (!offCtx) {
+        return [];
+      }
+
+      offCtx.setTransform(1, 0, 0, 1, 0, 0);
+      offCtx.clearRect(0, 0, sampleW, sampleH);
+      offCtx.fillStyle = '#ffffff';
+      offCtx.textAlign = 'center';
+      offCtx.textBaseline = 'middle';
+
+      offCtx.font = titleFont;
+      offCtx.fillText(HERO_CONTENT.title, titleCenterX, titleCenterY);
+
+      offCtx.font = subtitleFont;
+      offCtx.fillText(HERO_CONTENT.subtitle, subtitleCenterX, subtitleCenterY);
+
+      const imageData = offCtx.getImageData(0, 0, sampleW, sampleH).data;
+      // Optimize particle density on narrow mobile viewports for smooth 60 FPS
+      const step = sampleW < 768 ? 4 : 3;
+      const sampled: TextParticle[] = [];
+
+      const centerX = sampleW / 2;
+      const centerY = (titleCenterY + subtitleCenterY) / 2;
+
+      let seed = 1;
+      for (let y = 0; y < sampleH; y += step) {
+        for (let x = 0; x < sampleW; x += step) {
+          const alpha = imageData[(y * sampleW + x) * 4 + 3];
+          if (alpha > 80) {
+            sampled.push(createParticle(x, y, centerX, centerY, seed++));
+          }
+        }
+      }
+
+      return sampled;
+    };
+
     const sampleTextParticles = () => {
-      // Wait until stage actually has non-zero DOM dimensions
-      if (stage.clientWidth < 1 || stage.clientHeight < 1) {
+      const stageW = stage.clientWidth || window.innerWidth || 0;
+      const stageH = stage.clientHeight || window.innerHeight || 0;
+      if (stageW < 1 || stageH < 1) {
         return;
       }
 
+      const sampleW = Math.max(1, Math.min(Math.floor(stageW), 2048));
+      const sampleH = Math.max(1, Math.min(Math.floor(stageH), 2048));
+
+      const stageRect = stage.getBoundingClientRect();
+      const titleRect = titleEl.getBoundingClientRect();
+      const subtitleRect = subtitleEl.getBoundingClientRect();
+
+      const hasDomRect = titleRect.width >= 1 && titleRect.height >= 1;
+      const titleCenterX = hasDomRect
+        ? titleRect.left - stageRect.left + titleRect.width / 2
+        : sampleW / 2;
+      const titleCenterY = hasDomRect
+        ? titleRect.top - stageRect.top + titleRect.height / 2
+        : sampleH / 2 - 14;
+      const subtitleCenterX =
+        subtitleRect.width >= 1
+          ? subtitleRect.left - stageRect.left + subtitleRect.width / 2
+          : sampleW / 2;
+      const subtitleCenterY =
+        subtitleRect.height >= 1
+          ? subtitleRect.top - stageRect.top + subtitleRect.height / 2
+          : titleCenterY + 46;
+
+      const titleStyle = window.getComputedStyle(titleEl);
+      const subtitleStyle = window.getComputedStyle(subtitleEl);
+      const titleSize = titleStyle.fontSize || '60px';
+      const subtitleSize = subtitleStyle.fontSize || '16px';
+
       try {
-        const sampleW = Math.max(1, Math.min(Math.floor(stage.clientWidth), 2048));
-        const sampleH = Math.max(1, Math.min(Math.floor(stage.clientHeight), 2048));
+        // 1. Primary attempt with computed Roboto font
+        let nextParticles = sampleWithFont(
+          sampleW,
+          sampleH,
+          `${titleStyle.fontWeight || '700'} ${titleSize} ${
+            titleStyle.fontFamily || 'Roboto, sans-serif'
+          }`,
+          `${subtitleStyle.fontWeight || '400'} ${subtitleSize} ${
+            subtitleStyle.fontFamily || 'Roboto, sans-serif'
+          }`,
+          titleCenterX,
+          titleCenterY,
+          subtitleCenterX,
+          subtitleCenterY,
+        );
 
-        const stageRect = stage.getBoundingClientRect();
-        const titleRect = titleEl.getBoundingClientRect();
-        const subtitleRect = subtitleEl.getBoundingClientRect();
-
-        if (titleRect.width < 1 || titleRect.height < 1) {
-          return;
+        // 2. Fallback attempt with built-in system sans-serif if mobile font metrics yielded 0 pixels
+        if (nextParticles.length === 0) {
+          nextParticles = sampleWithFont(
+            sampleW,
+            sampleH,
+            `700 ${titleSize} sans-serif`,
+            `400 ${subtitleSize} sans-serif`,
+            titleCenterX,
+            titleCenterY,
+            subtitleCenterX,
+            subtitleCenterY,
+          );
         }
 
-        const offscreen = document.createElement('canvas');
-        offscreen.width = sampleW;
-        offscreen.height = sampleH;
-        const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
-        if (!offCtx) {
-          samplingFailed = true;
-          particles = [];
-          return;
-        }
-
-        const titleStyle = window.getComputedStyle(titleEl);
-        const subtitleStyle = window.getComputedStyle(subtitleEl);
-
-        offCtx.clearRect(0, 0, sampleW, sampleH);
-        offCtx.fillStyle = '#ffffff';
-        offCtx.textAlign = 'center';
-        offCtx.textBaseline = 'middle';
-
-        const titleCenterX = titleRect.left - stageRect.left + titleRect.width / 2;
-        const titleCenterY = titleRect.top - stageRect.top + titleRect.height / 2;
-
-        const subtitleCenterX = subtitleRect.left - stageRect.left + subtitleRect.width / 2;
-        const subtitleCenterY = subtitleRect.top - stageRect.top + subtitleRect.height / 2;
-
-        offCtx.font = `${titleStyle.fontWeight || '700'} ${titleStyle.fontSize || '60px'} ${
-          titleStyle.fontFamily || 'Roboto, sans-serif'
-        }`;
-        offCtx.fillText(HERO_CONTENT.title, titleCenterX, titleCenterY);
-
-        offCtx.font = `${subtitleStyle.fontWeight || '400'} ${subtitleStyle.fontSize || '16px'} ${
-          subtitleStyle.fontFamily || 'Roboto, sans-serif'
-        }`;
-        offCtx.fillText(HERO_CONTENT.subtitle, subtitleCenterX, subtitleCenterY);
-
-        const imageData = offCtx.getImageData(0, 0, sampleW, sampleH).data;
-        const step = sampleW < 640 ? 3 : 4;
-        const nextParticles: TextParticle[] = [];
-
-        const centerX = sampleW / 2;
-        const centerY = (titleCenterY + subtitleCenterY) / 2;
-
-        let seed = 1;
-        for (let y = 0; y < sampleH; y += step) {
-          for (let x = 0; x < sampleW; x += step) {
-            const alpha = imageData[(y * sampleW + x) * 4 + 3];
-            if (alpha > 90) {
-              nextParticles.push(createParticle(x, y, centerX, centerY, seed++));
-            }
-          }
+        // 3. Guaranteed geometric burst fallback if pixel sampling returned 0 pixels
+        if (nextParticles.length === 0) {
+          const boxW = Math.max(140, titleRect.width || sampleW * 0.42);
+          const boxH = Math.max(56, titleRect.height || 64);
+          const burstCount = sampleW < 768 ? 140 : 200;
+          nextParticles = generateFallbackBurstParticles(
+            titleCenterX,
+            titleCenterY,
+            boxW,
+            boxH,
+            burstCount,
+          );
         }
 
         particles = nextParticles;
-        samplingFailed = nextParticles.length === 0;
       } catch {
-        // Fallback cleanly to DOM text opacity transitions if canvas sampling fails on mobile
-        samplingFailed = true;
-        particles = [];
+        // Guaranteed geometric burst fallback if mobile canvas readback throws
+        const boxW = Math.max(140, titleRect.width || sampleW * 0.42);
+        const boxH = Math.max(56, titleRect.height || 64);
+        const burstCount = sampleW < 768 ? 140 : 200;
+        particles = generateFallbackBurstParticles(
+          titleCenterX,
+          titleCenterY,
+          boxW,
+          boxH,
+          burstCount,
+        );
       }
     };
 
     const handleResize = () => {
       syncStageSize();
-      samplingFailed = false;
       sampleTextParticles();
     };
 
     const handleWheel = (event: WheelEvent) => {
-      if (prefersReducedMotion) return;
       velocityImpulse = clamp(velocityImpulse + event.deltaY * 0.0045, -1.4, 1.4);
     };
 
@@ -174,7 +237,7 @@ export function ParticleHero() {
     };
 
     const handleTouchMove = (event: TouchEvent) => {
-      if (prefersReducedMotion || event.touches.length === 0) return;
+      if (event.touches.length === 0) return;
       const currentY = event.touches[0].clientY;
       if (lastTouchY !== null) {
         const deltaY = (lastTouchY - currentY) * 2.0;
@@ -187,24 +250,11 @@ export function ParticleHero() {
       lastTouchY = null;
     };
 
-    const handleReducedMotionChange = (event: MediaQueryListEvent) => {
-      prefersReducedMotion = event.matches;
-      if (prefersReducedMotion) {
-        velocityImpulse = 0;
-      }
-    };
-
     const renderFrame = (now: number) => {
       if (!isMounted) return;
 
       try {
-        // Retry initial sampling if layout had zero size on first mount frame
-        if (
-          particles.length === 0 &&
-          !samplingFailed &&
-          stage.clientWidth > 0 &&
-          stage.clientHeight > 0
-        ) {
+        if (particles.length === 0 && stage.clientWidth > 0 && stage.clientHeight > 0) {
           syncStageSize();
           sampleTextParticles();
         }
@@ -222,26 +272,16 @@ export function ParticleHero() {
           setHeroState(nextState);
         }
 
-        if (!prefersReducedMotion) {
-          velocityImpulse = dampVelocityImpulse(velocityImpulse, dtSec, 7.5);
-        } else {
-          velocityImpulse = 0;
-        }
+        velocityImpulse = dampVelocityImpulse(velocityImpulse, dtSec, 7.5);
 
-        // If particle sampling is unavailable or reduced motion is active, fall back to readable fade
-        const hasParticles = particles.length > 0;
-        const domOpacity =
-          prefersReducedMotion || !hasParticles
-            ? clamp(1 - progress, 0, 1)
-            : computeHeroTextOpacity(progress);
-
+        const domOpacity = computeHeroTextOpacity(progress);
         const opacityStr = domOpacity.toFixed(4);
         titleEl.style.opacity = opacityStr;
         subtitleEl.style.opacity = opacityStr;
 
         ctx.clearRect(0, 0, width, height);
 
-        if (!prefersReducedMotion && hasParticles && progress > 0 && progress < 1) {
+        if (particles.length > 0 && progress > 0 && progress < 1) {
           const elapsedSec = now * 0.001;
           const drawBlur = Math.abs(velocityImpulse) > 0.12;
 
@@ -269,7 +309,6 @@ export function ParticleHero() {
           }
         }
       } catch {
-        // Keep DOM hero text visible if canvas drawing throws unexpectedly
         titleEl.style.opacity = '1';
         subtitleEl.style.opacity = '1';
         return;
@@ -279,20 +318,20 @@ export function ParticleHero() {
     };
 
     syncStageSize();
-
-    // Sample once immediately, then re-sample cleanly once Roboto finishes loading
     sampleTextParticles();
+
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready
         .then(() => {
           if (isMounted) {
             syncStageSize();
-            samplingFailed = false;
             sampleTextParticles();
           }
         })
         .catch(() => {
-          // Ignore font readiness rejections on constrained browsers
+          if (isMounted && particles.length === 0) {
+            sampleTextParticles();
+          }
         });
     }
 
@@ -315,14 +354,6 @@ export function ParticleHero() {
     window.addEventListener('touchmove', handleTouchMove, { passive: true });
     window.addEventListener('touchend', handleTouchEnd, { passive: true });
 
-    if (reducedMotionQuery) {
-      if (typeof reducedMotionQuery.addEventListener === 'function') {
-        reducedMotionQuery.addEventListener('change', handleReducedMotionChange);
-      } else if (typeof reducedMotionQuery.addListener === 'function') {
-        reducedMotionQuery.addListener(handleReducedMotionChange);
-      }
-    }
-
     return () => {
       isMounted = false;
       window.cancelAnimationFrame(rafId);
@@ -333,14 +364,6 @@ export function ParticleHero() {
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);
-
-      if (reducedMotionQuery) {
-        if (typeof reducedMotionQuery.removeEventListener === 'function') {
-          reducedMotionQuery.removeEventListener('change', handleReducedMotionChange);
-        } else if (typeof reducedMotionQuery.removeListener === 'function') {
-          reducedMotionQuery.removeListener(handleReducedMotionChange);
-        }
-      }
     };
   }, []);
 

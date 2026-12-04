@@ -7,6 +7,7 @@ import {
   computeParticleFrame,
   computeScrollProgress,
   createParticle,
+  generateFallbackBurstParticles,
 } from './particlePhysics';
 
 test('computeScrollProgress stays 0 at or below 50px and reaches 1 at end threshold', () => {
@@ -51,4 +52,13 @@ test('computeParticleFrame disperses outward with progress and adds velocity str
   assert.ok(distBoosted > distStatic * 0.9, 'impulse should keep/boost active dispersion');
   assert.ok(Math.hypot(boostedMid.streakX, boostedMid.streakY) > 0, 'active scroll velocity adds motion streak');
   assert.equal(endState.alpha, 0, 'particle fades completely at progress 1');
+});
+
+test('generateFallbackBurstParticles produces valid bounded burst particles', () => {
+  const burst = generateFallbackBurstParticles(195, 422, 140, 60, 100);
+  assert.equal(burst.length, 100);
+  for (const p of burst) {
+    assert.ok(p.originX >= 125 && p.originX <= 265);
+    assert.ok(p.originY >= 392 && p.originY <= 452);
+  }
 });

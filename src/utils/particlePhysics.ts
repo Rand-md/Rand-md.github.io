@@ -145,3 +145,32 @@ export function computeParticleFrame(
     streakY: dirY * streakLen * sign,
   };
 }
+
+/**
+ * Generates deterministic geometric burst particles inside a title bounding box.
+ * Used as a guaranteed fallback if mobile canvas font readback (`getImageData`) fails or returns 0 pixels.
+ */
+export function generateFallbackBurstParticles(
+  centerX: number,
+  centerY: number,
+  boxWidth: number,
+  boxHeight: number,
+  count: number = 140,
+): TextParticle[] {
+  const safeW = Math.max(40, boxWidth);
+  const safeH = Math.max(24, boxHeight);
+  const particles: TextParticle[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const hashX = Math.sin((i + 1) * 19.193) * 43758.5453;
+    const randX = hashX - Math.floor(hashX);
+    const hashY = Math.sin((i + 1) * 47.713) * 24634.6345;
+    const randY = hashY - Math.floor(hashY);
+
+    const originX = centerX + (randX - 0.5) * safeW;
+    const originY = centerY + (randY - 0.5) * safeH;
+    particles.push(createParticle(originX, originY, centerX, centerY, i + 1));
+  }
+
+  return particles;
+}
