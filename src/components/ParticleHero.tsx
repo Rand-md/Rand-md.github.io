@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { HERO_CONTENT } from '../config/siteContent';
+import {
+  HERO_INTRO_TIMING,
+  TypewriterState,
+  computeTypewriterState,
+} from '../utils/heroIntro';
 import {
   HERO_SCROLL_END_PX,
   HERO_SCROLL_START_PX,
@@ -14,12 +19,13 @@ import {
 import { dampVelocityImpulse } from '../utils/starfieldPhysics';
 
 /**
- * Hero Section with scroll-scrubbed particle explosion.
- * - Always renders the signature particle explosion (ignoring OS battery-saver reduced-motion)
- *   so mobile devices consistently show the effect.
- * - Samples text strictly at 1x logical CSS resolution for safe mobile getImageData usage,
- *   optimizes step size on narrow viewports (<768px), and falls back to system font sampling
- *   or geometric burst particles if pixel readback returns empty.
+ * Hero Section with a 3-second intro sequence and scroll-scrubbed particle explosion.
+ * - Line 1 ("Привет :3") reveals via a crisp typewriter effect with a blinking cursor
+ *   that fades out upon completion while reserving the settled box from frame 0.
+ * - Line 2 ("Рад встрече! А ты?") fades in while smoothly expanding letter-spacing from
+ *   -0.08em to 0.02em, finishing within 3.0s total.
+ * - Particle canvas sampling uses the settled layout bounds so scroll dispersion aligns
+ *   seamlessly with the settled DOM text without layout shifts.
  */
 export function ParticleHero() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -27,7 +33,56 @@ export function ParticleHero() {
   const subtitleRef = useRef<HTMLParagraphElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
+  const titleChars = useMemo(() => Array.from(HERO_CONTENT.title), []);
   const [heroState, setHeroState] = useState<'idle' | 'dispersing' | 'dispersed'>('idle');
+  const [typewriter, setTypewriter] = useState<TypewriterState>(() =>
+    computeTypewriterState(0, HERO_CONTENT.title),
+  );
+
+  // 3-second intro typewriter timeline for Line 1 (completes ~1.4s, cursor fades by ~1.9s)
+  useEffect(() => {
+    const startScrollY = window.scrollY || window.pageYOffset || 0;
+    if (startScrollY > HERO_SCROLL_START_PX) {
+      setTypewriter({
+        visibleCount: titleChars.length,
+        isTypingDone: true,
+        showCursor: false,
+        fadeCursorOut: true,
+      });
+      return;
+    }
+
+    const startTime = performance.now();
+    let rafId = 0;
+    let isActive = true;
+
+    const tickIntro = (now: number) => {
+      if (!isActive) return;
+
+      const elapsed = now - startTime;
+      const next = computeTypewriterState(elapsed, HERO_CONTENT.title);
+
+      setTypewriter((prev) =>
+        prev.visibleCount === next.visibleCount &&
+        prev.isTypingDone === next.isTypingDone &&
+        prev.showCursor === next.showCursor &&
+        prev.fadeCursorOut === next.fadeCursorOut
+          ? prev
+          : next,
+      );
+
+      if (!next.isTypingDone || next.showCursor) {
+        rafId = window.requestAnimationFrame(tickIntro);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tickIntro);
+
+    return () => {
+      isActive = false;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [titleChars]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -96,6 +151,8 @@ export function ParticleHero() {
         return [];
       }
 
+      const letterCtx = offCtx as CanvasRenderingContext2D & { letterSpacing?: string };
+
       offCtx.setTransform(1, 0, 0, 1, 0, 0);
       offCtx.clearRect(0, 0, sampleW, sampleH);
       offCtx.fillStyle = '#ffffff';
@@ -103,9 +160,15 @@ export function ParticleHero() {
       offCtx.textBaseline = 'middle';
 
       offCtx.font = titleFont;
+      if ('letterSpacing' in letterCtx) {
+        letterCtx.letterSpacing = '-0.03em';
+      }
       offCtx.fillText(HERO_CONTENT.title, titleCenterX, titleCenterY);
 
       offCtx.font = subtitleFont;
+      if ('letterSpacing' in letterCtx) {
+        letterCtx.letterSpacing = '0.02em';
+      }
       offCtx.fillText(HERO_CONTENT.subtitle, subtitleCenterX, subtitleCenterY);
 
       const imageData = offCtx.getImageData(0, 0, sampleW, sampleH).data;
@@ -165,7 +228,7 @@ export function ParticleHero() {
       const subtitleSize = subtitleStyle.fontSize || '16px';
 
       try {
-        // 1. Primary attempt with computed Roboto font
+        // 1. Primary attempt with computed Roboto font at settled spacing
         let nextParticles = sampleWithFont(
           sampleW,
           sampleH,
@@ -371,11 +434,15 @@ export function ParticleHero() {
     };
   }, []);
 
+  const typedPrefix = titleChars.slice(0, typewriter.visibleCount).join('');
+  const untypedSuffix = titleChars.slice(typewriter.visibleCount).join('');
+
   return (
     <section
       aria-label="Hero"
       data-testid="hero-section"
       data-hero-state={heroState}
+      data-intro-typing-done={typewriter.isTypingDone ? 'true' : 'false'}
       className="hero-runway-height relative z-10 w-full touch-pan-y"
     >
       <div
@@ -393,16 +460,43 @@ export function ParticleHero() {
         <div className="relative z-10 flex max-w-full flex-col items-center text-center">
           <h1
             ref={titleRef}
-            className="max-w-full text-balance font-bold tracking-[-0.03em] text-white transition-opacity duration-200 ease-out will-change-[opacity]"
+            className="max-w-full whitespace-nowrap font-bold tracking-[-0.03em] text-white transition-opacity duration-200 ease-out will-change-[opacity]"
             style={{ fontSize: 'clamp(2.5rem, 9.5vw, 7.25rem)', lineHeight: 1.05 }}
           >
-            {HERO_CONTENT.title}
+            <span>{typedPrefix}</span>
+            {typewriter.showCursor && (
+              <span aria-hidden="true" className="relative inline-block w-0 align-baseline">
+                <span
+                  data-testid="hero-typing-cursor"
+                  className={`pointer-events-none absolute bottom-[0.06em] left-[0.05em] transition-opacity duration-300 ease-out ${
+                    typewriter.fadeCursorOut ? 'opacity-0' : 'opacity-100'
+                  }`}
+                >
+                  <span className="hero-typing-cursor block h-[0.82em] w-[0.055em] rounded-full bg-white" />
+                </span>
+              </span>
+            )}
+            {untypedSuffix && (
+              <span aria-hidden="true" className="opacity-0">
+                {untypedSuffix}
+              </span>
+            )}
           </h1>
+
           <p
             ref={subtitleRef}
-            className="mt-4 text-sm font-normal tracking-[0.12em] text-zinc-400 transition-opacity duration-200 ease-out sm:text-lg sm:tracking-[0.18em] will-change-[opacity]"
+            className="mt-4 whitespace-nowrap text-sm font-normal tracking-[0.02em] text-zinc-400 transition-opacity duration-200 ease-out sm:text-lg will-change-[opacity]"
           >
-            {HERO_CONTENT.subtitle}
+            <span
+              data-testid="hero-subtitle-intro"
+              className="hero-subtitle-reveal inline-block"
+              style={{
+                animationDelay: `${HERO_INTRO_TIMING.subtitleDelayMs}ms`,
+                animationDuration: `${HERO_INTRO_TIMING.subtitleDurationMs}ms`,
+              }}
+            >
+              {HERO_CONTENT.subtitle}
+            </span>
           </p>
         </div>
       </div>

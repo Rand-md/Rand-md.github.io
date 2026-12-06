@@ -47,7 +47,7 @@ function StaticHeroFallback() {
         >
           {HERO_CONTENT.title}
         </h1>
-        <p className="mt-4 text-sm font-normal tracking-[0.12em] text-zinc-400 sm:text-lg sm:tracking-[0.18em]">
+        <p className="mt-4 whitespace-nowrap text-sm font-normal tracking-[0.02em] text-zinc-400 sm:text-lg">
           {HERO_CONTENT.subtitle}
         </p>
       </div>
