@@ -40,14 +40,14 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 function StaticHeroFallback() {
   return (
     <section aria-label="Hero" className="hero-stage-height relative z-10 flex w-full flex-col items-center justify-center px-6">
-      <div className="flex flex-col items-center text-center">
+      <div className="flex max-w-full flex-col items-center text-center">
         <h1
-          className="text-balance font-bold tracking-[-0.03em] text-white"
-          style={{ fontSize: 'clamp(3.75rem, 11vw, 8.25rem)', lineHeight: 1 }}
+          className="max-w-full text-balance font-bold tracking-[-0.03em] text-white"
+          style={{ fontSize: 'clamp(2.5rem, 9.5vw, 7.25rem)', lineHeight: 1.05 }}
         >
           {HERO_CONTENT.title}
         </h1>
-        <p className="mt-4 text-base font-normal tracking-[0.22em] text-zinc-400 sm:text-lg">
+        <p className="mt-4 text-sm font-normal tracking-[0.12em] text-zinc-400 sm:text-lg sm:tracking-[0.18em]">
           {HERO_CONTENT.subtitle}
         </p>
       </div>

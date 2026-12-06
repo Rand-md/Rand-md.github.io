@@ -390,17 +390,17 @@ export function ParticleHero() {
           className="pointer-events-none absolute inset-0 h-full w-full will-change-transform"
         />
 
-        <div className="relative z-10 flex flex-col items-center text-center">
+        <div className="relative z-10 flex max-w-full flex-col items-center text-center">
           <h1
             ref={titleRef}
-            className="text-balance font-bold tracking-[-0.03em] text-white transition-opacity duration-200 ease-out will-change-[opacity]"
-            style={{ fontSize: 'clamp(3.75rem, 11vw, 8.25rem)', lineHeight: 1 }}
+            className="max-w-full text-balance font-bold tracking-[-0.03em] text-white transition-opacity duration-200 ease-out will-change-[opacity]"
+            style={{ fontSize: 'clamp(2.5rem, 9.5vw, 7.25rem)', lineHeight: 1.05 }}
           >
             {HERO_CONTENT.title}
           </h1>
           <p
             ref={subtitleRef}
-            className="mt-4 text-base font-normal tracking-[0.22em] text-zinc-400 transition-opacity duration-200 ease-out sm:text-lg will-change-[opacity]"
+            className="mt-4 text-sm font-normal tracking-[0.12em] text-zinc-400 transition-opacity duration-200 ease-out sm:text-lg sm:tracking-[0.18em] will-change-[opacity]"
           >
             {HERO_CONTENT.subtitle}
           </p>

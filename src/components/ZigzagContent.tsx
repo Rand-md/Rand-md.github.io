@@ -70,6 +70,8 @@ export function ZigzagContent() {
                           loop
                           muted
                           playsInline
+                          preload="auto"
+                          disablePictureInPicture
                           aria-label={row.imageAlt}
                           onError={() => markMediaFailed(row.id)}
                           className={`block h-full w-full border-0 outline-none ${fitClass}`}

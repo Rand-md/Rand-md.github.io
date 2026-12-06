@@ -32,7 +32,7 @@ export interface ZigzagRowItem {
   /** Placeholder text shown inside the dark box when no mediaSrc is set */
   imageLabel: string;
   /**
-   * Media filename inside `public/media/` (e.g. 'media/portrait.webp', 'media/reel.mp4')
+   * Media filename inside `public/media/` (e.g. 'media/monster.mp4', 'media/ally.mp4')
    * or an external URL. Leave `undefined` to display the dark placeholder box.
    */
   mediaSrc?: string;
@@ -46,7 +46,7 @@ export interface ZigzagRowItem {
   imageAlt: string;
 }
 
-export type SocialPlatform = 'telegram' | 'github' | 'linkedin' | 'x';
+export type SocialPlatform = 'telegram' | 'discord' | 'github' | 'tiktok';
 
 export interface SocialLinkItem {
   id: SocialPlatform;
@@ -54,58 +54,61 @@ export interface SocialLinkItem {
   label: string;
   /** Paste your full profile URL here */
   href: string;
+  /** Optional text copied to clipboard on click (shows a brief "Copied!" tooltip) */
+  copyValue?: string;
 }
 
-/** 1. HERO TEXT — Paste your name, handle, or headline and subheading here */
+/** 1. HERO TEXT — Personalized Russian greeting & subheading */
 export const HERO_CONTENT: HeroContent = {
-  title: 'TEXT',
-  subtitle: 'text',
+  title: 'Привет :3',
+  subtitle: 'Рад встрече! А ты?',
 };
 
-/** 2. BIO ZIGZAG ROWS — Paste your bio headings, paragraphs, and media filenames here */
+/** 2. BIO ZIGZAG ROWS — Personalized media loops with editable bio text */
 export const ZIGZAG_ROWS: ZigzagRowItem[] = [
   {
     id: 'section-one',
     title: 'Lorem Ipsum Dolor',
     body: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
     imageLabel: 'image',
-    mediaSrc: undefined, // Example: 'media/avatar.webp' or 'media/intro-loop.mp4'
+    mediaSrc: 'media/monster.mp4',
     mediaFit: 'cover',
     mediaAspect: '4/3',
-    imageAlt: 'Bio showcase media one',
+    imageAlt: 'Monster looping showcase animation',
   },
   {
     id: 'section-two',
     title: 'Consectetur Adipiscing',
     body: 'Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.',
     imageLabel: 'image',
-    mediaSrc: undefined, // Example: 'media/showcase.avif' or 'media/demo.webm'
+    mediaSrc: 'media/ally.mp4',
     mediaFit: 'cover',
     mediaAspect: '4/3',
-    imageAlt: 'Bio showcase media two',
+    imageAlt: 'Ally looping showcase animation',
   },
 ];
 
-/** 3. FOOTER SOCIAL LINKS — Paste your real Telegram, GitHub, LinkedIn, and X links here */
+/** 3. FOOTER SOCIAL LINKS — Telegram, Discord (copy on click), GitHub, and TikTok */
 export const SOCIAL_LINKS: SocialLinkItem[] = [
   {
     id: 'telegram',
-    label: 'Telegram',
-    href: 'https://t.me/username',
+    label: 'Telegram (@RandTG)',
+    href: 'https://t.me/RandTG',
+  },
+  {
+    id: 'discord',
+    label: 'Discord: rand_zxc',
+    href: 'https://discord.com/users/rand_zxc',
+    copyValue: 'rand_zxc',
   },
   {
     id: 'github',
-    label: 'GitHub',
-    href: 'https://github.com/username',
+    label: 'GitHub (Rand-md)',
+    href: 'https://github.com/Rand-md',
   },
   {
-    id: 'linkedin',
-    label: 'LinkedIn',
-    href: 'https://linkedin.com/in/username',
-  },
-  {
-    id: 'x',
-    label: 'X',
-    href: 'https://x.com/username',
+    id: 'tiktok',
+    label: 'TikTok (@rand_az)',
+    href: 'https://www.tiktok.com/@rand_az',
   },
 ];
