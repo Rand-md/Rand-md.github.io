@@ -68,8 +68,8 @@ export const HERO_CONTENT: HeroContent = {
 export const ZIGZAG_ROWS: ZigzagRowItem[] = [
   {
     id: 'section-one',
-    title: 'Lorem Ipsum Dolor',
-    body: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
+    title: 'Кто я?',
+    body: 'Привет! Я Rand - начинающий 3D-художник, который сейчас учится и прокачивает свои навыки в создании объемных сцен и анимации. Больше всего в людях ценю открытость и дружелюбие, люблю теплоту в общении.',
     imageLabel: 'image',
     mediaSrc: 'media/ally.mp4',
     mediaFit: 'cover',
@@ -78,8 +78,8 @@ export const ZIGZAG_ROWS: ZigzagRowItem[] = [
   },
   {
     id: 'section-two',
-    title: 'Consectetur Adipiscing',
-    body: 'Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.',
+    title: 'Чем занимаюсь?',
+    body: 'Моделирую, настраиваю материалы, делаю рендеры и зацикленные анимации в Blender. Немного шарю в Unity, проектов пока не релизил. Ищу друзей, единомышленников и тиммейтов, чтобы вместе учиться, обмениваться опытом и пилить крутые штуки. Буду рад пообщаться по ссылкам ниже!',
     imageLabel: 'image',
     mediaSrc: 'media/monster.mp4',
     mediaFit: 'cover',
