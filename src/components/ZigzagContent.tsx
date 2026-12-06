@@ -1,13 +1,23 @@
+import { useState } from 'react';
 import { ZIGZAG_ROWS } from '../config/siteContent';
+import { getAspectRatioClass, isVideoMediaUrl, resolveMediaSrc } from '../utils/mediaUtils';
 
 /**
  * Main Content Block:
  * Rounded "Liquid Glass" container housing 2 alternating zigzag rows:
- * - Row 1: Text Left / Image Right
- * - Row 2: Image Left / Text Right
- * Replace placeholder text and images via src/config/siteContent.ts.
+ * - Row 1: Text Left / Media Right
+ * - Row 2: Media Left / Text Right
+ * Supports static images (.webp, .avif, .png, .jpg), animated images (.webp, .gif),
+ * and seamless looping videos (.mp4, .webm) configured via src/config/siteContent.ts.
  */
 export function ZigzagContent() {
+  const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({});
+  const baseUrl = import.meta.env.BASE_URL || './';
+
+  const markMediaFailed = (id: string) => {
+    setFailedMediaIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  };
+
   return (
     <section
       aria-label="Content Showcase"
@@ -17,6 +27,11 @@ export function ZigzagContent() {
         <div className="flex flex-col gap-12 md:gap-16">
           {ZIGZAG_ROWS.map((row, index) => {
             const imageFirstOnDesktop = index % 2 === 1;
+            const resolvedSrc = resolveMediaSrc(row.mediaSrc ?? row.imageUrl, baseUrl);
+            const hasActiveMedia = Boolean(resolvedSrc) && !failedMediaIds[row.id];
+            const isVideo = hasActiveMedia && isVideoMediaUrl(resolvedSrc);
+            const aspectClass = getAspectRatioClass(row.mediaAspect);
+            const fitClass = row.mediaFit === 'contain' ? 'object-contain' : 'object-cover';
 
             return (
               <article
@@ -38,26 +53,43 @@ export function ZigzagContent() {
                   </p>
                 </div>
 
-                {/* Image / Placeholder Column */}
+                {/* Media / Fallback Placeholder Column */}
                 <div
                   className={`md:col-span-6 ${
                     imageFirstOnDesktop ? 'md:order-1' : 'md:order-2'
                   }`}
                 >
-                  {row.imageUrl ? (
-                    <div className="aspect-[4/3] w-full overflow-hidden rounded-[18px] border border-white/10 bg-[#0b0b0f] md:rounded-[22px]">
-                      <img
-                        src={row.imageUrl}
-                        alt={row.imageAlt}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
+                  {hasActiveMedia && resolvedSrc ? (
+                    <div
+                      className={`${aspectClass} w-full overflow-hidden rounded-[18px] border border-white/10 bg-[#0b0b0f]/90 md:rounded-[22px]`}
+                    >
+                      {isVideo ? (
+                        <video
+                          src={resolvedSrc}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          aria-label={row.imageAlt}
+                          onError={() => markMediaFailed(row.id)}
+                          className={`block h-full w-full border-0 outline-none ${fitClass}`}
+                        />
+                      ) : (
+                        <img
+                          src={resolvedSrc}
+                          alt={row.imageAlt}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={() => markMediaFailed(row.id)}
+                          className={`block h-full w-full ${fitClass}`}
+                        />
+                      )}
                     </div>
                   ) : (
                     <div
                       role="img"
                       aria-label={row.imageAlt}
-                      className="flex aspect-[4/3] w-full items-center justify-center rounded-[18px] border border-white/10 bg-[#0b0b0f]/90 md:rounded-[22px]"
+                      className={`flex ${aspectClass} w-full items-center justify-center rounded-[18px] border border-white/10 bg-[#0b0b0f]/90 md:rounded-[22px]`}
                     >
                       <span className="text-sm font-medium tracking-widest text-zinc-500">
                         {row.imageLabel}

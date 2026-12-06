@@ -1,0 +1,2 @@
+# Upload your bio media files (.webp, .avif, .png, .jpg, .gif, .mp4, .webm) into this folder.
+# Then reference them in src/config/siteContent.ts, e.g. mediaSrc: 'media/photo.webp'
